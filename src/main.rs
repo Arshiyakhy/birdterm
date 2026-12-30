@@ -1,9 +1,20 @@
-use std::time::Duration;
+use std::io::stdout;
+use std::time::{Duration, Instant};
 
-use ratatui::crossterm::event;
+use ratatui::crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, MouseEventKind,
+};
+use ratatui::crossterm::{execute, terminal};
 use ratatui::style::Color;
 use ratatui::symbols::Marker;
 use ratatui::widgets::canvas::{Canvas, Circle};
+
+const RADIUS: f64 = 2.0;
+const SLING_X: f64 = 20.0;
+const SLING_Y: f64 = 12.0;
+const GRAB: f64 = 5.0; // how close the click has to be
+const MAX_PULL: f64 = 15.0;
+const FRAME: Duration = Duration::from_millis(33);
 
 struct Bird {
     x: f64,
@@ -13,55 +24,110 @@ struct Bird {
 }
 
 impl Bird {
-    fn show(&self, tick: i32) {
-        println!(
-            "tick {}: x={} y={} vx={} vy={}",
-            tick, self.x, self.y, self.vx, self.vy
-        )
-    }
     fn step(&mut self, gravity: f64) {
         self.vy -= gravity;
         self.x += self.vx;
         self.y += self.vy;
+        if self.y - RADIUS <= 0.0 {
+            self.y = RADIUS;
+            self.vy = -self.vy * 0.6;
+            self.vx *= 0.8;
+        }
     }
 }
-fn main() -> std::io::Result<()> {
-    // main can now return an error
-    let mut terminal = ratatui::init(); // take over the screen
-    let mut size = 1.0;
-    let mut b = Bird {
-        x: 0.0,
-        y: 0.0,
-        vx: 1.0,
-        vy: 2.0,
-    };
 
-    loop {
-        b.step(0.05); // 1. UPDATE
+enum State {
+    Aiming,
+    Dragging,
+    Flying,
+}
+
+// terminal rows go down, world y goes up
+fn to_world(column: u16, row: u16) -> std::io::Result<(f64, f64)> {
+    let (width, height) = terminal::size()?;
+    let x = column as f64 / width as f64 * 100.0;
+    let y = 50.0 - row as f64 / height as f64 * 50.0;
+    Ok((x, y))
+}
+
+fn main() -> std::io::Result<()> {
+    let mut terminal = ratatui::init();
+    execute!(stdout(), EnableMouseCapture)?;
+
+    let mut b = Bird {
+        x: SLING_X,
+        y: SLING_Y,
+        vx: 0.0,
+        vy: 0.0,
+    };
+    let mut state = State::Aiming;
+
+    'game: loop {
+        let frame_start = Instant::now();
+
+        if matches!(state, State::Flying) {
+            b.step(0.05);
+        }
 
         terminal.draw(|frame| {
-            // 2. DRAW
             let canvas = Canvas::default()
                 .marker(Marker::HalfBlock)
-                .x_bounds([0.0, 100.0]) // world is 100 wide
-                .y_bounds([0.0, 50.0]) // and 50 tall, y goes UP
+                .x_bounds([0.0, 100.0])
+                .y_bounds([0.0, 50.0])
                 .paint(|ctx| {
                     ctx.draw(&Circle {
                         x: b.x,
                         y: b.y,
-                        radius: 2.0,
+                        radius: RADIUS,
                         color: Color::Red,
                     });
                 });
             frame.render_widget(canvas, frame.area());
         })?;
 
-        // 3. WAIT 33 ms (about 30 frames a second), quit on any key
-        if event::poll(Duration::from_millis(33))? && event::read()?.is_key_press() {
-            break;
+        // handle all input until this frame's 33 ms are up
+        while event::poll(FRAME.saturating_sub(frame_start.elapsed()))? {
+            match event::read()? {
+                Event::Key(key) if key.code == KeyCode::Char('q') => break 'game,
+                Event::Mouse(mouse) => match mouse.kind {
+                    MouseEventKind::Down(_) => {
+                        let (mx, my) = to_world(mouse.column, mouse.row)?;
+                        let dist = (mx - b.x).hypot(my - b.y);
+                        if matches!(state, State::Aiming) && dist <= GRAB {
+                            state = State::Dragging;
+                        }
+                    }
+                    MouseEventKind::Drag(_) => {
+                        if matches!(state, State::Dragging) {
+                            let (mx, my) = to_world(mouse.column, mouse.row)?;
+                            let dx = mx - SLING_X;
+                            let dy = my - SLING_Y;
+                            let dist = dx.hypot(dy);
+                            // past the limit, shrink the pull back to MAX_PULL
+                            let scale = if dist > MAX_PULL {
+                                MAX_PULL / dist
+                            } else {
+                                1.0
+                            };
+                            b.x = SLING_X + dx * scale;
+                            b.y = SLING_Y + dy * scale;
+                        }
+                    }
+                    MouseEventKind::Up(_) => {
+                        if matches!(state, State::Dragging) {
+                            b.vx = (SLING_X - b.x) * 0.15;
+                            b.vy = (SLING_Y - b.y) * 0.15;
+                            state = State::Flying;
+                        }
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
         }
     }
 
-    ratatui::restore(); // give the screen back
-    Ok(()) // "finished with no error"
+    execute!(stdout(), DisableMouseCapture)?;
+    ratatui::restore();
+    Ok(())
 }
