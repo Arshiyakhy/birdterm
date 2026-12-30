@@ -92,6 +92,30 @@ impl Block {
             Color::DarkGray
         }
     }
+    fn fall(&mut self, floor: f64) {
+        self.vy -= 0.05;
+        self.y += self.vy;
+        if self.y <= floor {
+            if -self.vy > 0.3 {
+                self.hp -= -self.vy * 25.0;
+            }
+            self.y = floor;
+            self.vy = 0.0;
+        }
+    }
+}
+// height of the highest thing directly under block i (0 is the ground)
+fn floor_under(blocks: &[Block], i: usize) -> f64 {
+    let me = &blocks[i];
+    let mut floor = 0.0;
+    for (j, other) in blocks.iter().enumerate() {
+        let top = other.y + other.h;
+        let overlaps = me.x < other.x + other.w && other.x < me.x + me.w;
+        if j != i && overlaps && top <= me.y + 0.01 && top > floor {
+            floor = top;
+        }
+    }
+    floor
 }
 enum State {
     Aiming,
@@ -154,8 +178,13 @@ fn main() -> std::io::Result<()> {
                     block.hp -= impact * 25.0;
                 }
             }
-            blocks.retain(|block| block.hp > 0.0);
         }
+
+        for i in 0..blocks.len() {
+            let floor = floor_under(&blocks, i);
+            blocks[i].fall(floor);
+        }
+        blocks.retain(|block| block.hp > 0.0);
 
         terminal.draw(|frame| {
             let canvas = Canvas::default()
