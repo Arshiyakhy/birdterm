@@ -59,14 +59,14 @@ impl Bird {
         let dist = dx.hypot(dy);
         return dist < RADIUS;
     }
-    fn bounce(&mut self, block: &Block) {
+    fn bounce(&mut self, block: &Block) -> f64 {
         let cX = self.x.clamp(block.x, block.x + block.w);
         let cY = self.y.clamp(block.y, block.y + block.h);
         let dx = self.x - cX;
         let dy = self.y - cY;
         let dist = dx.hypot(dy);
         if dist >= RADIUS || dist == 0.0 {
-            return;
+            return 0.0;
         }
         let nx = dx / dist;
         let ny = dy / dist;
@@ -77,10 +77,22 @@ impl Bird {
         if vn < 0.0 {
             self.vx -= 1.5 * vn * nx;
             self.vy -= 1.5 * vn * ny;
+            return -vn;
+        }
+        return 0.0;
+    }
+}
+impl Block {
+    fn color(&self) -> Color {
+        if self.hp > 66.0 {
+            Color::Yellow
+        } else if self.hp > 33.0 {
+            Color::Red
+        } else {
+            Color::DarkGray
         }
     }
 }
-
 enum State {
     Aiming,
     Dragging,
@@ -101,7 +113,7 @@ fn main() -> std::io::Result<()> {
 
     let mut b = Bird::new();
     let mut state = State::Aiming;
-    let blocks = vec![
+    let mut blocks = vec![
         Block {
             x: 65.0,
             y: 0.0,
@@ -136,9 +148,13 @@ fn main() -> std::io::Result<()> {
 
         if matches!(state, State::Flying) {
             b.step(0.05);
-            for block in &blocks {
-                b.bounce(block);
+            for block in &mut blocks {
+                let impact = b.bounce(block);
+                if impact > 0.3 {
+                    block.hp -= impact * 25.0;
+                }
             }
+            blocks.retain(|block| block.hp > 0.0);
         }
 
         terminal.draw(|frame| {
@@ -179,11 +195,7 @@ fn main() -> std::io::Result<()> {
                             y: block.y,
                             width: block.w,
                             height: block.h,
-                            color: if b.hit(block) {
-                                Color::Red
-                            } else {
-                                Color::Yellow
-                            },
+                            color: block.color(),
                         });
                     }
                     ctx.draw(&Circle {
