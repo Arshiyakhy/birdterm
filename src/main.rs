@@ -29,9 +29,15 @@ fn main() -> std::io::Result<()> {
     // main can now return an error
     let mut terminal = ratatui::init(); // take over the screen
     let mut size = 1.0;
+    let mut b = Bird {
+        x: 0.0,
+        y: 0.0,
+        vx: 1.0,
+        vy: 2.0,
+    };
 
     loop {
-        size += 0.2; // 1. UPDATE
+        b.step(0.05); // 1. UPDATE
 
         terminal.draw(|frame| {
             // 2. DRAW
@@ -41,9 +47,9 @@ fn main() -> std::io::Result<()> {
                 .y_bounds([0.0, 50.0]) // and 50 tall, y goes UP
                 .paint(|ctx| {
                     ctx.draw(&Circle {
-                        x: 50.0,
-                        y: 25.0,
-                        radius: size,
+                        x: b.x,
+                        y: b.y,
+                        radius: 2.0,
                         color: Color::Red,
                     });
                 });
