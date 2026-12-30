@@ -59,6 +59,26 @@ impl Bird {
         let dist = dx.hypot(dy);
         return dist < RADIUS;
     }
+    fn bounce(&mut self, block: &Block) {
+        let cX = self.x.clamp(block.x, block.x + block.w);
+        let cY = self.y.clamp(block.y, block.y + block.h);
+        let dx = self.x - cX;
+        let dy = self.y - cY;
+        let dist = dx.hypot(dy);
+        if dist >= RADIUS || dist == 0.0 {
+            return;
+        }
+        let nx = dx / dist;
+        let ny = dy / dist;
+        let overlap = RADIUS - dist;
+        self.x += nx * overlap;
+        self.y += ny * overlap;
+        let vn = self.vx * nx + self.vy * ny;
+        if vn < 0.0 {
+            self.vx -= 1.5 * vn * nx;
+            self.vy -= 1.5 * vn * ny;
+        }
+    }
 }
 
 enum State {
@@ -116,6 +136,9 @@ fn main() -> std::io::Result<()> {
 
         if matches!(state, State::Flying) {
             b.step(0.05);
+            for block in &blocks {
+                b.bounce(block);
+            }
         }
 
         terminal.draw(|frame| {
@@ -156,7 +179,11 @@ fn main() -> std::io::Result<()> {
                             y: block.y,
                             width: block.w,
                             height: block.h,
-                            color: Color::Yellow,
+                            color: if b.hit(block) {
+                                Color::Red
+                            } else {
+                                Color::Yellow
+                            },
                         });
                     }
                     ctx.draw(&Circle {
