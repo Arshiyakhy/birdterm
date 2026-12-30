@@ -7,7 +7,7 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::{execute, terminal};
 use ratatui::style::Color;
 use ratatui::symbols::Marker;
-use ratatui::widgets::canvas::{Canvas, Circle};
+use ratatui::widgets::canvas::{Canvas, Circle, Line, Rectangle};
 
 const RADIUS: f64 = 2.0;
 const SLING_X: f64 = 20.0;
@@ -21,6 +21,15 @@ struct Bird {
     y: f64,
     vx: f64,
     vy: f64,
+}
+struct Block {
+    x: f64,
+    y: f64,
+    vx: f64,
+    vy: f64,
+    w: f64,
+    h: f64,
+    hp: f64,
 }
 
 impl Bird {
@@ -41,6 +50,14 @@ impl Bird {
             self.vy = -self.vy * 0.6;
             self.vx *= 0.8;
         }
+    }
+    fn hit(&self, block: &Block) -> bool {
+        let cX = self.x.clamp(block.x, block.x + block.w);
+        let cY = self.y.clamp(block.y, block.y + block.h);
+        let dx = self.x - cX;
+        let dy = self.y - cY;
+        let dist = dx.hypot(dy);
+        return dist < RADIUS;
     }
 }
 
@@ -64,6 +81,35 @@ fn main() -> std::io::Result<()> {
 
     let mut b = Bird::new();
     let mut state = State::Aiming;
+    let blocks = vec![
+        Block {
+            x: 65.0,
+            y: 0.0,
+            vx: 0.0,
+            vy: 0.0,
+            w: 4.0,
+            h: 12.0,
+            hp: 100.0,
+        },
+        Block {
+            x: 79.0,
+            y: 0.0,
+            vx: 0.0,
+            vy: 0.0,
+            w: 4.0,
+            h: 12.0,
+            hp: 100.0,
+        },
+        Block {
+            x: 65.0,
+            y: 12.0,
+            vx: 0.0,
+            vy: 0.0,
+            w: 18.0,
+            h: 4.0,
+            hp: 100.0,
+        },
+    ];
 
     'game: loop {
         let frame_start = Instant::now();
@@ -78,6 +124,41 @@ fn main() -> std::io::Result<()> {
                 .x_bounds([0.0, 100.0])
                 .y_bounds([0.0, 50.0])
                 .paint(|ctx| {
+                    // ground
+                    ctx.draw(&Line {
+                        x1: 0.0,
+                        y1: 0.0,
+                        x2: 100.0,
+                        y2: 0.0,
+                        color: Color::Green,
+                    });
+                    // post
+                    ctx.draw(&Line {
+                        x1: SLING_X,
+                        y1: 0.0,
+                        x2: SLING_X,
+                        y2: SLING_Y,
+                        color: Color::White,
+                    });
+                    // rubber band
+                    if matches!(state, State::Dragging) {
+                        ctx.draw(&Line {
+                            x1: SLING_X,
+                            y1: SLING_Y,
+                            x2: b.x,
+                            y2: b.y,
+                            color: Color::Yellow,
+                        });
+                    }
+                    for block in &blocks {
+                        ctx.draw(&Rectangle {
+                            x: block.x,
+                            y: block.y,
+                            width: block.w,
+                            height: block.h,
+                            color: Color::Yellow,
+                        });
+                    }
                     ctx.draw(&Circle {
                         x: b.x,
                         y: b.y,
