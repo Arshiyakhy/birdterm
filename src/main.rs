@@ -95,12 +95,14 @@ impl Block {
     fn fall(&mut self, floor: f64) {
         self.vy -= 0.05;
         self.y += self.vy;
+        self.x += self.vx;
         if self.y <= floor {
             if -self.vy > 0.3 {
                 self.hp -= -self.vy * 25.0;
             }
             self.y = floor;
             self.vy = 0.0;
+            self.vx *= 0.8;
         }
     }
 }
@@ -173,7 +175,9 @@ fn main() -> std::io::Result<()> {
         if matches!(state, State::Flying) {
             b.step(0.05);
             for block in &mut blocks {
+                let before = b.vx;
                 let impact = b.bounce(block);
+                block.vx += (before - b.vx) * 0.3;
                 if impact > 0.3 {
                     block.hp -= impact * 25.0;
                 }
