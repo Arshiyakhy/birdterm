@@ -24,6 +24,14 @@ struct Bird {
 }
 
 impl Bird {
+    fn new() -> Self {
+        Self {
+            x: SLING_X,
+            y: SLING_Y,
+            vx: 0.0,
+            vy: 0.0,
+        }
+    }
     fn step(&mut self, gravity: f64) {
         self.vy -= gravity;
         self.x += self.vx;
@@ -54,12 +62,7 @@ fn main() -> std::io::Result<()> {
     let mut terminal = ratatui::init();
     execute!(stdout(), EnableMouseCapture)?;
 
-    let mut b = Bird {
-        x: SLING_X,
-        y: SLING_Y,
-        vx: 0.0,
-        vy: 0.0,
-    };
+    let mut b = Bird::new();
     let mut state = State::Aiming;
 
     'game: loop {
@@ -89,6 +92,10 @@ fn main() -> std::io::Result<()> {
         while event::poll(FRAME.saturating_sub(frame_start.elapsed()))? {
             match event::read()? {
                 Event::Key(key) if key.code == KeyCode::Char('q') => break 'game,
+                Event::Key(key) if key.code == KeyCode::Char('r') => {
+                    b = Bird::new();
+                    state = State::Aiming;
+                }
                 Event::Mouse(mouse) => match mouse.kind {
                     MouseEventKind::Down(_) => {
                         let (mx, my) = to_world(mouse.column, mouse.row)?;
