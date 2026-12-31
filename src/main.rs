@@ -7,7 +7,7 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::{execute, terminal};
 use ratatui::style::Color;
 use ratatui::symbols::Marker;
-use ratatui::widgets::canvas::{Canvas, Circle, Line, Rectangle};
+use ratatui::widgets::canvas::{Canvas, Circle, Line};
 
 const RADIUS: f64 = 2.0;
 const SLING_X: f64 = 20.0;
@@ -30,6 +30,8 @@ struct Block {
     w: f64,
     h: f64,
     hp: f64,
+    angle: f64,
+    spin: f64,
 }
 
 impl Bird {
@@ -51,19 +53,11 @@ impl Bird {
             self.vx *= 0.8;
         }
     }
-    fn hit(&self, block: &Block) -> bool {
-        let cX = self.x.clamp(block.x, block.x + block.w);
-        let cY = self.y.clamp(block.y, block.y + block.h);
-        let dx = self.x - cX;
-        let dy = self.y - cY;
-        let dist = dx.hypot(dy);
-        return dist < RADIUS;
-    }
     fn bounce(&mut self, block: &Block) -> f64 {
-        let cX = self.x.clamp(block.x, block.x + block.w);
-        let cY = self.y.clamp(block.y, block.y + block.h);
-        let dx = self.x - cX;
-        let dy = self.y - cY;
+        let cx = self.x.clamp(block.x, block.x + block.w);
+        let cy = self.y.clamp(block.y, block.y + block.h);
+        let dx = self.x - cx;
+        let dy = self.y - cy;
         let dist = dx.hypot(dy);
         if dist >= RADIUS || dist == 0.0 {
             return 0.0;
@@ -83,6 +77,33 @@ impl Bird {
     }
 }
 impl Block {
+    fn new(x: f64, y: f64, w: f64, h: f64) -> Self {
+        Self {
+            x,
+            y,
+            vx: 0.0,
+            vy: 0.0,
+            w,
+            h,
+            hp: 100.0,
+            angle: 0.0,
+            spin: 0.0,
+        }
+    }
+    // the 4 corners after rotating around the center
+    fn corners(&self) -> [(f64, f64); 4] {
+        let hw = self.w / 2.0;
+        let hh = self.h / 2.0;
+        let cx = self.x + hw;
+        let cy = self.y + hh;
+        let (sin, cos) = self.angle.sin_cos();
+
+        [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)].map(|(ox, oy)| {
+            let rx = ox * cos - oy * sin;
+            let ry = ox * sin + oy * cos;
+            (cx + rx, cy + ry)
+        })
+    }
     fn color(&self) -> Color {
         if self.hp > 66.0 {
             Color::Yellow
@@ -96,6 +117,7 @@ impl Block {
         self.vy -= 0.05;
         self.y += self.vy;
         self.x += self.vx;
+        self.angle += self.spin;
         if self.y <= floor {
             if -self.vy > 0.3 {
                 self.hp -= -self.vy * 25.0;
@@ -140,34 +162,11 @@ fn main() -> std::io::Result<()> {
     let mut b = Bird::new();
     let mut state = State::Aiming;
     let mut blocks = vec![
-        Block {
-            x: 65.0,
-            y: 0.0,
-            vx: 0.0,
-            vy: 0.0,
-            w: 4.0,
-            h: 12.0,
-            hp: 100.0,
-        },
-        Block {
-            x: 79.0,
-            y: 0.0,
-            vx: 0.0,
-            vy: 0.0,
-            w: 4.0,
-            h: 12.0,
-            hp: 100.0,
-        },
-        Block {
-            x: 65.0,
-            y: 12.0,
-            vx: 0.0,
-            vy: 0.0,
-            w: 18.0,
-            h: 4.0,
-            hp: 100.0,
-        },
+        Block::new(65.0, 0.0, 4.0, 12.0),  // left wall
+        Block::new(79.0, 0.0, 4.0, 12.0),  // right wall
+        Block::new(65.0, 12.0, 18.0, 4.0), // beam
     ];
+    blocks[2].spin = 0.05; // just a test, delete after you see it spin
 
     'game: loop {
         let frame_start = Instant::now();
@@ -223,13 +222,18 @@ fn main() -> std::io::Result<()> {
                         });
                     }
                     for block in &blocks {
-                        ctx.draw(&Rectangle {
-                            x: block.x,
-                            y: block.y,
-                            width: block.w,
-                            height: block.h,
-                            color: block.color(),
-                        });
+                        let c = block.corners();
+                        for i in 0..4 {
+                            let (x1, y1) = c[i];
+                            let (x2, y2) = c[(i + 1) % 4]; // last corner connects to the first
+                            ctx.draw(&Line {
+                                x1,
+                                y1,
+                                x2,
+                                y2,
+                                color: block.color(),
+                            });
+                        }
                     }
                     ctx.draw(&Circle {
                         x: b.x,
